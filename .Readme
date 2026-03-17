@@ -1,0 +1,52 @@
+# GreenLens 🌿
+
+GreenLens is an AI-powered environmental monitoring platform that enables communities to report pollution, visualize environmental risks, and encourage sustainable behavior.
+
+## Problem
+
+Environmental pollution such as illegal dumping, plastic waste, and blocked drainage systems often go unreported. Without real-time data, authorities and communities struggle to respond effectively.
+
+## Solution
+
+GreenLens allows users to:
+
+- Report environmental issues
+- Upload images of pollution
+- Use AI to detect waste types
+- View pollution hotspots on a map
+- Track community environmental impact
+
+## Features
+
+AI Waste Detection  
+Pollution Reporting with GPS  
+Pollution Map with Markers  
+Pollution Heatmap Visualization  
+Environmental Impact Dashboard  
+
+## Tech Stack
+
+HTML  
+CSS  
+JavaScript  
+Leaflet.js (Maps)  
+Leaflet Heatmap  
+LocalStorage
+
+## How to Run
+
+1. Download the project folder
+2. Open `index.html` in a browser
+3. Allow location access
+4. Submit environmental reports
+
+## Future Improvements
+
+Real AI image classification  
+Carbon footprint tracker  
+Gamified environmental rewards  
+City-level environmental dashboards
+
+## Impact
+
+GreenLens helps communities monitor pollution, improve waste management, and support climate resilience through real-time environmental data.

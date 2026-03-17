@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>GreenLens - Environmental Monitoring</title>
+  <meta name="theme-color" content="#2f9e44">
+  <meta name="description" content="Report pollution and monitor environmental issues">
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌿</text></svg>">
+  
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.17.0/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.0/dist/mobilenet.min.js"></script>
+  <script src="https://cdn.socket.io/4.7.4/socket.io.min.js"></script>
+</head>
+
+<body>
+
+<div class="app">
+
+  <header>
+    <div class="logo">
+      <div class="logo-icon">
+        <svg viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <circle cx="20" cy="20" r="18" stroke="white" stroke-width="3" fill="none"/>
+          <path d="M20 8C20 8 12 16 12 22C12 26.4183 15.5817 30 20 30C24.4183 30 28 26.4183 28 22C28 16 20 8 20 8Z" fill="white"/>
+          <circle cx="16" cy="20" r="2" fill="#2f9e44"/>
+          <circle cx="24" cy="18" r="1.5" fill="#38b000"/>
+          <circle cx="22" cy="24" r="1" fill="#74c69d"/>
+        </svg>
+      </div>
+      <div class="logo-text">
+        <h1>GreenLens</h1>
+        <p>AI Environmental Monitoring</p>
+      </div>
+    </div>
+    <div class="header-actions">
+      <button class="icon-btn" onclick="toggleDarkMode()" title="Dark Mode">
+        <svg class="sun-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+        <svg class="moon-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <nav>
+    <button class="nav-btn active" data-section="home">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+      Home
+    </button>
+    <button class="nav-btn" data-section="report">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
+      Report
+    </button>
+    <button class="nav-btn" data-section="map">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+      Map
+    </button>
+    <button class="nav-btn" data-section="impact">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+      Impact
+    </button>
+    <button class="nav-btn" data-section="profile" id="profileBtn">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+      Profile
+    </button>
+  </nav>
+
+  <main>
+
+    <section id="home" class="section active">
+      <div class="hero">
+        <h2>Protect Our Environment</h2>
+        <p>Report pollution, track issues, make a difference.</p>
+      </div>
+
+      <div class="quick-stats">
+        <div class="quick-stat">
+          <span class="stat-number" id="quickReports">0</span>
+          <span class="stat-label">Reports</span>
+        </div>
+        <div class="quick-stat">
+          <span class="stat-number" id="quickPoints">0</span>
+          <span class="stat-label">Points</span>
+        </div>
+      </div>
+
+      <div class="action-grid">
+        <button class="action-card" onclick="showSection('report')">
+          <div class="action-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg></div>
+          <span>Report Issue</span>
+        </button>
+        <button class="action-card" onclick="showSection('map')">
+          <div class="action-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/></svg></div>
+          <span>View Map</span>
+        </button>
+        <button class="action-card" onclick="showSection('impact')">
+          <div class="action-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/></svg></div>
+          <span>Impact</span>
+        </button>
+        <button class="action-card" onclick="showGallery()">
+          <div class="action-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg></div>
+          <span>Gallery</span>
+        </button>
+        <button class="action-card ai-scan" onclick="showSection('report'); setTimeout(() => document.getElementById('imageInput').click(), 100)">
+          <div class="action-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg></div>
+          <span>AI Scan</span>
+        </button>
+        <button class="action-card" onclick="showLeaderboard()">
+          <div class="action-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg></div>
+          <span>Leaderboard</span>
+        </button>
+      </div>
+
+      <div class="recent-reports">
+        <h3>Recent Reports</h3>
+        <div id="recentList" class="recent-list"></div>
+      </div>
+    </section>
+
+    <section id="report" class="section">
+      <div class="section-header">
+        <h2>Report Issue</h2>
+        <p>Help track pollution in your area</p>
+      </div>
+
+      <div class="upload-zone" id="uploadZone">
+        <input type="file" id="imageInput" accept="image/*" hidden>
+        <div class="upload-content" id="uploadContent">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          <p>Tap to upload image</p>
+        </div>
+        <img id="previewImage" class="preview-image" hidden>
+      </div>
+
+      <button class="ai-detect-btn" onclick="detectWaste()" id="aiDetectBtn" disabled>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
+        <span id="aiBtnText">AI Detect Waste</span>
+      </button>
+
+      <div class="ai-result" id="aiResult" hidden>
+        <div class="ai-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg> AI Detection</div>
+        <p id="aiResultText"></p>
+        <div class="confidence-bar"><div class="confidence-fill" id="confidenceFill"></div></div>
+        <span class="confidence-text" id="confidenceText"></span>
+      </div>
+
+      <div class="form-group">
+        <label for="category">Category</label>
+        <select id="category">
+          <option value="">Select category...</option>
+          <option value="Plastic Waste">Plastic Waste</option>
+          <option value="Blocked Drain">Blocked Drain</option>
+          <option value="Water Pollution">Water Pollution</option>
+          <option value="Air Pollution">Air Pollution</option>
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label for="description">Description</label>
+        <textarea id="description" placeholder="Describe the issue..."></textarea>
+      </div>
+
+      <div class="location-status" id="locationStatus">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+        <span>Location detected on submit</span>
+      </div>
+
+      <button class="submit-btn" onclick="submitReport()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+        Submit Report (+10 pts)
+      </button>
+    </section>
+
+    <section id="map" class="section">
+      <div class="section-header">
+        <h2>Pollution Map</h2>
+        <p>Visualize environmental issues</p>
+      </div>
+
+      <div class="map-controls">
+        <button class="map-toggle active" onclick="showMarkers()">Markers</button>
+        <button class="map-toggle" onclick="showHeatmap()">Heatmap</button>
+      </div>
+
+      <div id="mapView" class="map-container"></div>
+
+      <div class="map-legend">
+        <div class="legend-item"><span class="legend-dot plastic"></span> Plastic</div>
+        <div class="legend-item"><span class="legend-dot drain"></span> Drain</div>
+        <div class="legend-item"><span class="legend-dot water"></span> Water</div>
+        <div class="legend-item"><span class="legend-dot air"></span> Air</div>
+      </div>
+    </section>
+
+    <section id="impact" class="section">
+      <div class="section-header">
+        <h2>Community Impact</h2>
+        <p>Together we make a difference</p>
+      </div>
+
+      <div class="impact-hero">
+        <div class="impact-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/></svg></div>
+        <h3>Total Impact</h3>
+      </div>
+
+      <div class="user-badges" id="userBadges"></div>
+
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-icon reports"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/></svg></div>
+          <div class="stat-info"><span class="stat-value" id="reportCount">0</span><span class="stat-label">Total Reports</span></div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon plastic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg></div>
+          <div class="stat-info"><span class="stat-value" id="plasticCount">0</span><span class="stat-label">Plastic Waste</span></div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon drain"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/></svg></div>
+          <div class="stat-info"><span class="stat-value" id="drainCount">0</span><span class="stat-label">Blocked Drains</span></div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon water"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg></div>
+          <div class="stat-info"><span class="stat-value" id="waterCount">0</span><span class="stat-label">Water Pollution</span></div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon air"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.5 10c-.83 0-1.5-.67-1.5-1.5v-5c0-.83.67-1.5 1.5-1.5s1.5.67 1.5 1.5v5c0 .83-.67 1.5-1.5 1.5z"/></svg></div>
+          <div class="stat-info"><span class="stat-value" id="airCount">0</span><span class="stat-label">Air Pollution</span></div>
+        </div>
+      </div>
+
+      <div class="share-section">
+        <button class="share-btn" onclick="shareImpact()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+          Share Impact
+        </button>
+      </div>
+    </section>
+
+    <section id="profile" class="section">
+      <div class="profile-header" id="profileHeader">
+        <div class="profile-avatar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></div>
+        <h2 id="profileName">Guest User</h2>
+        <p id="profilePoints">0 points</p>
+        <div class="profile-badges" id="profileBadges"></div>
+      </div>
+
+      <div id="authSection">
+        <button class="auth-btn" onclick="showLogin()">Login</button>
+        <button class="auth-btn register" onclick="showRegister()">Register</button>
+      </div>
+
+      <div id="loggedInSection" hidden>
+        <div class="menu-list">
+          <button class="menu-item" onclick="showMyReports()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/></svg> My Reports</button>
+          <button class="menu-item" onclick="showLeaderboard()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/></svg> Leaderboard</button>
+          <button class="menu-item admin-only" onclick="showAdminDashboard()" id="adminMenu" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/></svg> Admin Dashboard</button>
+          <button class="menu-item" onclick="logout()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg> Logout</button>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+</div>
+
+<div class="modal" id="authModal">
+  <div class="modal-content">
+    <button class="modal-close" onclick="closeAuthModal()">&times;</button>
+    <div id="loginForm">
+      <h2>Welcome Back</h2>
+      <div class="form-group"><label>Email</label><input type="email" id="loginEmail" placeholder="Email"></div>
+      <div class="form-group"><label>Password</label><input type="password" id="loginPassword" placeholder="Password"></div>
+      <button class="submit-btn" onclick="login()">Login</button>
+      <p class="auth-switch">No account? <span onclick="showRegister()">Register</span></p>
+    </div>
+    <div id="registerForm" hidden>
+      <h2>Create Account</h2>
+      <div class="form-group"><label>Name</label><input type="text" id="registerName" placeholder="Name"></div>
+      <div class="form-group"><label>Email</label><input type="email" id="registerEmail" placeholder="Email"></div>
+      <div class="form-group"><label>Password</label><input type="password" id="registerPassword" placeholder="Password"></div>
+      <button class="submit-btn" onclick="register()">Register</button>
+      <p class="auth-switch">Have account? <span onclick="showLogin()">Login</span></p>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="galleryModal">
+  <div class="modal-content gallery-content">
+    <button class="modal-close" onclick="closeGallery()">&times;</button>
+    <h2>Image Gallery</h2>
+    <div class="gallery-grid" id="galleryGrid"></div>
+  </div>
+</div>
+
+<div class="modal" id="leaderboardModal">
+  <div class="modal-content">
+    <button class="modal-close" onclick="closeLeaderboard()">&times;</button>
+    <h2>Leaderboard</h2>
+    <div class="leaderboard-list" id="leaderboardList"></div>
+  </div>
+</div>
+
+<div class="modal" id="adminModal">
+  <div class="modal-content admin-content">
+    <button class="modal-close" onclick="closeAdmin()">&times;</button>
+    <h2>Admin Dashboard</h2>
+    <div class="admin-stats">
+      <div class="admin-stat"><span id="adminTotal">0</span> Total</div>
+      <div class="admin-stat"><span id="adminPending">0</span> Pending</div>
+      <div class="admin-stat"><span id="adminResolved">0</span> Resolved</div>
+    </div>
+    <button class="export-btn" onclick="exportData()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg> Export CSV</button>
+    <div class="admin-reports" id="adminReports"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="script.js"></script>
+
+</body>
+</html>
