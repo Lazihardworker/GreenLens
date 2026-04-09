@@ -1,0 +1,41 @@
+# Dependencies
+node_modules/
+.pnp/
+.pnp.js
+
+# Backend
+backend/node_modules/
+backend/dist/
+backend/build/
+backend/*.log
+backend/server.log
+backend/uploads/*
+!backend/uploads/.gitkeep
+
+# Frontend build
+frontend/dist/
+
+# Environment
+.env
+.env.local
+.env.*.local
+.env.example
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Misc
+.vercel
+*.log
+npm-debug.log*
+yarn-error.log*
+
+# Git
+.git/

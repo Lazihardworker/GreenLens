@@ -1,4 +1,4 @@
-const API_URL = 'http://localhost:3001/api';
+const API_URL = window.API_URL || 'http://localhost:3001/api';
 
 let reports = [];
 let map;
@@ -7,6 +7,12 @@ let heatLayer;
 let model = null;
 let currentUser = null;
 let socket = null;
+let mapConfig = {
+  provider: 'openstreetmap',
+  mapboxToken: null,
+  defaultCenter: { lat: 6.5244, lng: 3.3792 },
+  defaultZoom: 12
+};
 
 const categoryIcons = {
   'Plastic Waste': 'plastic',
@@ -18,6 +24,7 @@ const categoryIcons = {
 const categories = ['Plastic Waste', 'Blocked Drain', 'Water Pollution', 'Air Pollution'];
 
 async function init() {
+  await loadMapConfig();
   await checkAuth();
   await loadReports();
   setupNavigation();
@@ -25,6 +32,18 @@ async function init() {
   setupSocket();
   loadDarkMode();
   showSection('home');
+}
+
+async function loadMapConfig() {
+  try {
+    const res = await fetch(`${API_URL}/config`);
+    if (res.ok) {
+      const data = await res.json();
+      mapConfig = { ...mapConfig, ...data.map };
+    }
+  } catch (e) {
+    console.log('Using default map config');
+  }
 }
 
 async function checkAuth() {
@@ -46,7 +65,7 @@ async function checkAuth() {
 }
 
 function setupSocket() {
-  socket = io(API_URL.replace('/api', ''));
+  socket = io(window.SOCKET_URL || API_URL.replace('/api', ''));
   
   socket.on('newReport', (report) => {
     reports.unshift(report);
@@ -105,10 +124,14 @@ function handleImageSelect(file) {
 }
 
 function showSection(id) {
+  const section = document.getElementById(id);
+  const navBtn = document.querySelector(`[data-section="${id}"]`);
+  if (!section || !navBtn) return;
+  
   document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
   document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
-  document.getElementById(id).classList.add('active');
-  document.querySelector(`[data-section="${id}"]`).classList.add('active');
+  section.classList.add('active');
+  navBtn.classList.add('active');
   
   if (id === 'map') initMap();
   else if (id === 'impact') updateImpact();
@@ -129,7 +152,7 @@ async function detectWaste() {
     
     if (model) {
       const img = document.getElementById('previewImage');
-      const predictions = await model.classify(img);
+      const predictions = await model.predict(img);
       const wastePred = predictions.find(p => /bottle|plastic|garbage|trash|waste|container|cup|bag/i.test(p.className));
       if (wastePred) {
         result = 'Plastic Waste';
@@ -198,7 +221,8 @@ async function submitReport() {
           showToast('Report submitted! +10 points', 'success');
           resetForm();
           showSection('home');
-          if (currentUser) await checkAuth();
+          updateQuickStats();
+          updateRecentReports();
         }
       } catch (e) {
         showToast('Submit failed', 'error');
@@ -264,9 +288,26 @@ function formatTime(dateStr) {
 function initMap() {
   if (map) { map.invalidateSize(); return; }
   
-  const view = reports.length > 0 ? [reports[0].latitude, reports[0].longitude] : [6.5244, 3.3792];
-  map = L.map('mapView').setView(view, 12);
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '&copy; OSM' }).addTo(map);
+  const validReports = reports.filter(r => r.latitude != null && r.longitude != null);
+  const center = validReports.length > 0 
+    ? [validReports[0].latitude, validReports[0].longitude] 
+    : [mapConfig.defaultCenter.lat, mapConfig.defaultCenter.lng];
+  
+  map = L.map('mapView').setView(center, mapConfig.defaultZoom);
+  
+  if (mapConfig.provider === 'mapbox' && mapConfig.mapboxToken) {
+    L.tileLayer(`https://api.mapbox.com/styles/v1/{id}/tiles/{z}/{x}/{y}?access_token=${mapConfig.mapboxToken}`, {
+      attribution: '&copy; Mapbox &copy; OpenStreetMap',
+      id: 'mapbox/streets-v11',
+      tileSize: 512,
+      zoomOffset: -1
+    }).addTo(map);
+  } else {
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap contributors'
+    }).addTo(map);
+  }
+  
   showMarkers();
 }
 
@@ -279,8 +320,9 @@ function showMarkers() {
   
   markerLayer = L.layerGroup().addTo(map);
   const colors = { plastic: '#ef4444', drain: '#f97316', water: '#3b82f6', air: '#8b5cf6' };
+  const validReports = reports.filter(r => r.latitude != null && r.longitude != null);
   
-  reports.forEach(r => {
+  validReports.forEach(r => {
     const type = categoryIcons[r.category] || 'plastic';
     L.marker([r.latitude, r.longitude], {
       icon: L.divIcon({
@@ -291,7 +333,7 @@ function showMarkers() {
     }).addTo(markerLayer).bindPopup(`<strong>${r.category}</strong><p>${r.description || ''}</p>`);
   });
   
-  if (reports.length > 0) {
+  if (validReports.length > 0) {
     const group = L.featureGroup(markerLayer.getLayers());
     map.fitBounds(group.getBounds().pad(0.1));
   }
@@ -304,7 +346,8 @@ function showHeatmap() {
   if (markerLayer) map.removeLayer(markerLayer);
   if (heatLayer) map.removeLayer(heatLayer);
   
-  const points = reports.map(r => [r.latitude, r.longitude, 0.5]);
+  const validReports = reports.filter(r => r.latitude != null && r.longitude != null);
+  const points = validReports.map(r => [r.latitude, r.longitude, 0.5]);
   if (points.length > 0) {
     heatLayer = L.heatLayer(points, { radius: 25, gradient: { 0.2: '#86efac', 0.4: '#4ade80', 0.6: '#22c55e', 0.8: '#16a34a', 1: '#14532d' } }).addTo(map);
   }

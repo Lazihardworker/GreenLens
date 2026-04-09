@@ -9,21 +9,77 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { createServer } from 'http';
 import { Server } from 'socket.io';
+import helmet from 'helmet';
+import compression from 'compression';
+import rateLimit from 'express-rate-limit';
+import hpp from 'hpp';
+import morgan from 'morgan';
 
 dotenv.config();
 
 const app = express();
 const httpServer = createServer(app);
+
+const isProduction = process.env.NODE_ENV === 'production';
+const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:8080';
+
 const io = new Server(httpServer, {
-  cors: { origin: '*', methods: ['GET', 'POST'] }
+  cors: {
+    origin: isProduction ? FRONTEND_URL : '*',
+    methods: ['GET', 'POST'],
+    credentials: true
+  }
 });
 
 const prisma = new PrismaClient();
 const PORT = process.env.PORT || 3001;
 const JWT_SECRET = process.env.JWT_SECRET || 'greenlens-secret-key';
 
-app.use(cors());
-app.use(express.json());
+app.use(helmet({
+  contentSecurityPolicy: {
+    directives: {
+      defaultSrc: ["'self'"],
+      scriptSrc: ["'self'", "'unsafe-inline'", 'https://cdn.jsdelivr.net', 'https://unpkg.com'],
+      styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+      fontSrc: ["'self'", 'https://fonts.gstatic.com'],
+      imgSrc: ["'self'", 'data:', 'blob:', '*'],
+      connectSrc: ["'self'", 'wss:', 'https:']
+    }
+  }
+}));
+app.use(compression());
+app.use(hpp());
+
+const limiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 100,
+  message: { error: 'Too many requests, please try again later' },
+  standardHeaders: true,
+  legacyHeaders: false
+});
+
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  message: { error: 'Too many authentication attempts, please try again later' }
+});
+
+app.use('/api/', limiter);
+app.use('/api/auth/login', authLimiter);
+app.use('/api/auth/register', authLimiter);
+
+app.use(cors({
+  origin: isProduction ? FRONTEND_URL : '*',
+  credentials: true
+}));
+
+app.use(express.json({ limit: '10mb' }));
+app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+
+if (!isProduction) {
+  app.use(morgan('dev'));
+}
+
 app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
 
 const storage = multer.diskStorage({
@@ -71,6 +127,20 @@ const requireAdmin = (req: any, res: any, next: any) => {
 app.post('/api/auth/register', async (req, res) => {
   try {
     const { email, password, name } = req.body;
+    
+    if (!email || !password || !name) {
+      return res.status(400).json({ error: 'All fields are required' });
+    }
+    
+    if (password.length < 6) {
+      return res.status(400).json({ error: 'Password must be at least 6 characters' });
+    }
+    
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(email)) {
+      return res.status(400).json({ error: 'Invalid email format' });
+    }
+    
     const hashedPassword = await bcrypt.hash(password, 10);
     
     const user = await prisma.user.create({
@@ -87,6 +157,11 @@ app.post('/api/auth/register', async (req, res) => {
 app.post('/api/auth/login', async (req, res) => {
   try {
     const { email, password } = req.body;
+    
+    if (!email || !password) {
+      return res.status(400).json({ error: 'Email and password are required' });
+    }
+    
     const user = await prisma.user.findUnique({ where: { email } });
     
     if (!user || !(await bcrypt.compare(password, user.password))) {
@@ -162,12 +237,23 @@ app.post('/api/reports', authenticate, upload.single('image'), async (req: any, 
   try {
     const { category, description, latitude, longitude, aiResult } = req.body;
     
+    const validCategories = ['Plastic Waste', 'Blocked Drain', 'Water Pollution', 'Air Pollution'];
+    if (!category || !validCategories.includes(category)) {
+      return res.status(400).json({ error: 'Invalid category' });
+    }
+    
+    const lat = parseFloat(latitude);
+    const lng = parseFloat(longitude);
+    if (isNaN(lat) || isNaN(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+      return res.status(400).json({ error: 'Invalid coordinates' });
+    }
+    
     const report = await prisma.report.create({
       data: {
         category,
-        description,
-        latitude: parseFloat(latitude),
-        longitude: parseFloat(longitude),
+        description: description?.substring(0, 500) || '',
+        latitude: lat,
+        longitude: lng,
         imageUrl: req.file ? `/uploads/${req.file.filename}` : null,
         aiResult: aiResult || null,
         userId: req.user?.id || null
@@ -175,26 +261,36 @@ app.post('/api/reports', authenticate, upload.single('image'), async (req: any, 
     });
     
     if (req.user) {
+      const prevUser = await prisma.user.findUnique({ where: { id: req.user.id } });
+      const prevPoints = prevUser?.points || 0;
+      
       await prisma.user.update({
         where: { id: req.user.id },
         data: { points: { increment: 10 } }
       });
       
       const user = await prisma.user.findUnique({ where: { id: req.user.id } });
-      if (user && user.points >= 50 && user.points < 60) {
-        const bronzeBadge = await prisma.badge.findFirst({ where: { name: 'Bronze Reporter' } });
-        if (bronzeBadge) {
-          await prisma.userBadge.create({
-            data: { userId: req.user.id, badgeId: bronzeBadge.id }
-          });
-        }
-      }
-      if (user && user.points >= 100 && user.points < 110) {
-        const silverBadge = await prisma.badge.findFirst({ where: { name: 'Silver Reporter' } });
-        if (silverBadge) {
-          await prisma.userBadge.create({
-            data: { userId: req.user.id, badgeId: silverBadge.id }
-          });
+      const newPoints = user?.points || 0;
+      
+      const badgesToCheck = [
+        { name: 'Bronze Reporter', min: 50, max: 60 },
+        { name: 'Silver Reporter', min: 100, max: 110 },
+        { name: 'Gold Reporter', min: 500, max: 510 }
+      ];
+      
+      for (const badgeCheck of badgesToCheck) {
+        if (prevPoints < badgeCheck.min && newPoints >= badgeCheck.min) {
+          const badge = await prisma.badge.findFirst({ where: { name: badgeCheck.name } });
+          if (badge) {
+            const existingBadge = await prisma.userBadge.findFirst({
+              where: { userId: req.user.id, badgeId: badge.id }
+            });
+            if (!existingBadge) {
+              await prisma.userBadge.create({
+                data: { userId: req.user.id, badgeId: badge.id }
+              });
+            }
+          }
         }
       }
     }
@@ -277,12 +373,54 @@ app.get('/api/export', authenticate, requireAdmin, async (req, res) => {
 });
 
 app.get('/api/health', (req, res) => {
-  res.json({ status: 'ok', timestamp: new Date().toISOString() });
+  res.json({
+    status: 'ok',
+    timestamp: new Date().toISOString(),
+    uptime: process.uptime(),
+    environment: process.env.NODE_ENV || 'development'
+  });
+});
+
+app.get('/api/stats', async (req, res) => {
+  try {
+    const [reportCount, userCount, resolvedCount] = await Promise.all([
+      prisma.report.count(),
+      prisma.user.count(),
+      prisma.report.count({ where: { status: 'resolved' } })
+    ]);
+    res.json({ reports: reportCount, users: userCount, resolved: resolvedCount });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to fetch stats' });
+  }
+});
+
+app.get('/api/config', (req, res) => {
+  const mapProvider = process.env.MAP_PROVIDER || 'openstreetmap';
+  res.json({
+    map: {
+      provider: mapProvider,
+      mapboxToken: mapProvider === 'mapbox' ? process.env.MAPBOX_ACCESS_TOKEN : null,
+      defaultCenter: {
+        lat: parseFloat(process.env.DEFAULT_MAP_CENTER_LAT || '6.5244'),
+        lng: parseFloat(process.env.DEFAULT_MAP_CENTER_LNG || '3.3792')
+      },
+      defaultZoom: parseInt(process.env.DEFAULT_MAP_ZOOM || '12')
+    }
+  });
+});
+
+app.use((req, res) => {
+  res.status(404).json({ error: 'Not found' });
+});
+
+app.use((err: any, req: any, res: any, next: any) => {
+  console.error(err.stack);
+  res.status(500).json({ error: isProduction ? 'Internal server error' : err.message });
 });
 
 io.on('connection', (socket) => {
-  console.log('Client connected');
-  socket.on('disconnect', () => console.log('Client disconnected'));
+  console.log('Client connected:', socket.id);
+  socket.on('disconnect', () => console.log('Client disconnected:', socket.id));
 });
 
 async function seedBadges() {
@@ -304,8 +442,20 @@ async function seedBadges() {
   }
 }
 
+async function gracefulShutdown() {
+  console.log('\nShutting down gracefully...');
+  io.close();
+  httpServer.close();
+  await prisma.$disconnect();
+  process.exit(0);
+}
+
+process.on('SIGTERM', gracefulShutdown);
+process.on('SIGINT', gracefulShutdown);
+
 seedBadges().then(() => {
   httpServer.listen(PORT, () => {
     console.log(`🌿 GreenLens API running on http://localhost:${PORT}`);
+    console.log(`Environment: ${process.env.NODE_ENV || 'development'}`);
   });
 });
